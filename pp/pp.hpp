@@ -47,6 +47,8 @@ class NodeState
         std::string dumpjs(const std::string& fmt = "") const;
         int fwrite(FILE *stream, const std::string& fmt = "") const;
         int jwrite(void *out, const std::string& fmt = "") const;
+        int jwritef(FILE *out, const std::string& fmt = "") const;
+        std::string jwritebuf(const std::string& fmt = "") const;
 
     private:
         void setts();

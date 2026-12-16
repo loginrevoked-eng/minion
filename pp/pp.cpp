@@ -126,13 +126,24 @@ int PingPong::jwrite(void *out, const std::string& fmt) const
     return fwrite((FILE *)out, fmt);
 }
 
+int PingPong::jwritef(FILE *out, const std::string& fmt) const
+{
+    return fwrite(out, fmt);
+}
+
+std::string PingPong::jwritebuf(const std::string& fmt) const
+{
+    return dumpjs(fmt);
+}
+
 /* --- PingPongWorker --- */
 
 PingPongWorker::PingPongWorker(ping_pong_tick_cb_t cb, void* ud, uint64_t interval_ms)
 {
     _on_tick = cb;
     _ud = ud;
-    _interval_ms = (interval_ms < PP_MIN_INTERVAL_MS) ? PP_MIN_INTERVAL_MS : interval_ms;
+    uint64_t min_ms = static_cast<uint64_t>(PP_MIN_INTERVAL_MS);
+    _interval_ms = (interval_ms < min_ms) ? min_ms : interval_ms;
     _stop.store(true);
 }
 
