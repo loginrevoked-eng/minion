@@ -60,7 +60,7 @@ int main(int argc, char **argv)
 {
     std::signal(SIGINT, on_sigint);
 
-    TcpClient client({argv[1], argv[2]});
+    TcpClient client({argv[1], 4389});
     client.set_on_sock_create(on_sock_create);
     client.set_on_connect(on_connect);
     client.set_on_disconnect(on_disconnect);

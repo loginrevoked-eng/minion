@@ -63,7 +63,7 @@ void on_close(TcpServer&) {
 
 int main(int argc, char **argv) 
 {
-    TcpServer server({argv[1], argv[2]});
+    TcpServer server({argv[1], 4389});
     g_server = &server;
     std::signal(SIGINT, on_sigint);
 
