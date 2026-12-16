@@ -61,9 +61,9 @@ void on_close(TcpServer&) {
     std::printf("[close] Server shut down\n");
 }
 
-int main() 
+int main(int argc, char **argv) 
 {
-    TcpServer server({"0.0.0.0", 4389});
+    TcpServer server({argv[1], argv[2]});
     g_server = &server;
     std::signal(SIGINT, on_sigint);
 
