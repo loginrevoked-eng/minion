@@ -64,7 +64,10 @@ class PingPong
         std::string dumpjs(const std::string& fmt = "") const;
         int fwrite(FILE *stream, const std::string& fmt = "") const;
         int jwrite(void *out, const std::string& fmt = "") const;
+        int jwritef(FILE *out, const std::string& fmt = "") const;
+        std::string jwritebuf(const std::string& fmt = "") const;
 };
+
 
 typedef void (*ping_pong_tick_cb_t)(const PingPong* msg, uint64_t tick_interval_ms, void* ud);
 

@@ -1,24 +1,47 @@
-override CXX := x86_64-w64-mingw32-g++-posix
-CXXFLAGS ?= -std=c++17 -O2 -s -static -Wall -Wextra
-INCLUDES := -Iping
-LDFLAGS  := -lpthread
+CXX_WIN := x86_64-w64-mingw32-g++-posix
+CXX_LIN := g++
 
-OUT_DIR  ?= .
-TARGET   ?= $(OUT_DIR)/pingpong.exe
+CXXFLAGS ?= -std=c++23 -O2 -s -Wall -Wextra
+INCLUDES := -Ipp
 
-SRCS     := main.cpp ping/pp.cpp ping/gcont.cpp
-OBJS     := $(SRCS:.cpp=.o)
+LDFLAGS_WIN := -static -lpthread -lws2_32
+LDFLAGS_LIN := -pthread
 
-.PHONY: all clean
+OUT_DIR ?= build
+OBJ_DIR := $(OUT_DIR)/obj
 
-all: $(TARGET)
+CLIENT_TARGET := $(OUT_DIR)/client.exe
+SERVER_TARGET := $(OUT_DIR)/server
 
-$(TARGET): $(OBJS)
-	@mkdir -p $(OUT_DIR)
-	$(CXX) $(CXXFLAGS) $(OBJS) -o $@ $(LDFLAGS)
+CLIENT_SRCS := client/main.cpp client/tcpcl.cpp pp/pp.cpp pp/gcont.cpp
+SERVER_SRCS := server/main.cpp server/tcpsv.cpp
 
-%.o: %.cpp
-	$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
+CLIENT_OBJS := $(patsubst %.cpp,$(OBJ_DIR)/client/%.o,$(CLIENT_SRCS))
+SERVER_OBJS := $(patsubst %.cpp,$(OBJ_DIR)/server/%.o,$(SERVER_SRCS))
+
+.PHONY: all client server clean
+
+all: client server
+
+client: $(CLIENT_TARGET)
+
+server: $(SERVER_TARGET)
+
+$(CLIENT_TARGET): $(CLIENT_OBJS)
+	@mkdir -p $(dir $@)
+	$(CXX_WIN) $(CXXFLAGS) $^ -o $@ $(LDFLAGS_WIN)
+
+$(SERVER_TARGET): $(SERVER_OBJS)
+	@mkdir -p $(dir $@)
+	$(CXX_LIN) $(CXXFLAGS) $^ -o $@ $(LDFLAGS_LIN)
+
+$(OBJ_DIR)/client/%.o: %.cpp
+	@mkdir -p $(dir $@)
+	$(CXX_WIN) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
+
+$(OBJ_DIR)/server/%.o: %.cpp
+	@mkdir -p $(dir $@)
+	$(CXX_LIN) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
 
 clean:
-	rm -f $(OBJS) $(TARGET)
+	rm -rf $(OUT_DIR)

@@ -74,9 +74,14 @@ int NodeState::fwrite(FILE *stream, const std::string& fmt) const
     return fprintf(stream, "%s", dumped.c_str());
 }
 
-int NodeState::jwrite(void *out, const std::string& fmt) const
+int NodeState::jwritef(FILE *out, const std::string& fmt) const
 {
-    return fwrite((FILE *)out, fmt);
+    return fwrite(out, fmt);
+}
+
+std::string NodeState::jwritebuf(const std::string& fmt) const
+{
+    return dumpjs(fmt);
 }
 
 /* --- PingPong --- */
