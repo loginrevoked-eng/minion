@@ -2,8 +2,8 @@
 #define FLEET_JOBS_MASTER_HTTP_HPP
 
 #include "creds.hpp"
-#include "lord.hpp"
-#include "reg.hpp"
+#include "../jobs/lord.hpp"
+#include "../reg/reg.hpp"
 
 #include <atomic>
 #include <cstdint>

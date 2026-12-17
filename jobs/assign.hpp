@@ -1,7 +1,7 @@
 #pragma once
 
 #include "../proto/proto.hpp"
-#include "db.hpp"
+#include "dbman.hpp"
 
 #include <atomic>
 #include <condition_variable>

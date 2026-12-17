@@ -164,7 +164,7 @@ int main(int argc, char** argv)
     const char* bind_ip   = argv[1];
     const char* db_path   = (argc >= 3) ? argv[2] : "fleet.db";
     const char* cred_path = (argc >= 4) ? argv[3] : "creds.ini";
-    const char* www_dir   = (argc >= 5) ? argv[4] : "./www";
+    
     uint16_t http_port    = (argc >= 6) ? static_cast<uint16_t>(std::strtoul(argv[5], nullptr, 10)) : 8080;
 
     // 1. Open SQLite and initialize both jobs and nodes tables

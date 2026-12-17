@@ -2,7 +2,7 @@
 #define FLEET_JOBS_MASTER_REG_HPP
 
 #include "../proto/proto.hpp"
-#include "db.hpp"
+#include "../jobs/dbman.hpp"
 
 #include <cstdint>
 #include <expected>
