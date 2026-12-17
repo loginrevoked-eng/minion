@@ -3,6 +3,8 @@
 #include <chrono>
 #include <cinttypes>
 
+namespace fleet::pp {
+
 /* --- NodeState --- */
 
 NodeState::NodeState()
@@ -142,7 +144,7 @@ PingPongWorker::PingPongWorker(ping_pong_tick_cb_t cb, void* ud, uint64_t interv
 {
     _on_tick = cb;
     _ud = ud;
-    uint64_t min_ms = static_cast<uint64_t>(PP_MIN_INTERVAL_MS);
+    uint64_t min_ms = static_cast<uint64_t>(MIN_INTERVAL_MS);
     _interval_ms = (interval_ms < min_ms) ? min_ms : interval_ms;
     _stop.store(true);
 }
@@ -216,3 +218,5 @@ bool PingPongWorker::stopped()
 {
     return _stop.load();
 }
+
+} // namespace fleet::pp

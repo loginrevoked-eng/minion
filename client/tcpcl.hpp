@@ -8,6 +8,8 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
+#include <atomic>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -15,6 +17,9 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <thread>
+
+namespace fleet::client {
 
 struct Address {
     std::string host = "127.0.0.1";
@@ -61,8 +66,11 @@ using TcpResult = std::expected<T, TcpStatus>;
 
 class TcpClient {
 public:
-    explicit TcpClient(Address server_addr);
+    explicit TcpClient(Address server_addr, uint64_t max_idle_ms = 0);
     ~TcpClient();
+
+    void set_max_idle(uint64_t max_idle_ms);
+    uint64_t max_idle() const;
 
     void set_on_sock_create(std::function<void(TcpClient&)> cb);
     void set_on_connect(std::function<void(TcpClient&, const Address&)> cb);
@@ -79,7 +87,12 @@ public:
     SOCKET sock_fd();
 
 private:
+    TcpStatus ensure_connected();
     TcpResult<std::size_t> send_all(std::string_view data);
+    void start_idle_watcher();
+    void stop_idle_watcher();
+    void touch_activity();
+    static uint64_t now_ms();
 
     std::mutex io_mtx_;
     Address server_addr_;
@@ -87,10 +100,19 @@ private:
     bool wsa_initialized_ = false;
     std::string read_buf_;
 
+    std::atomic<uint64_t> _max_idle{0};
+    std::atomic<uint64_t> last_activity_ms_{0};
+    std::thread idle_thread_;
+    std::mutex idle_mtx_;
+    std::condition_variable idle_cv_;
+    std::atomic<bool> stop_idle_{true};
+
     std::mutex callbacks_mtx_;
     std::function<void(TcpClient&)> on_sock_create_;
     std::function<void(TcpClient&, const Address&)> on_connect_;
     std::function<void(TcpClient&, const Address&)> on_disconnect_;
 };
+
+} // namespace fleet::client
 
 #endif // TCPCL_HPP

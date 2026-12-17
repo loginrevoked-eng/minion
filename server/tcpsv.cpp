@@ -8,6 +8,8 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+namespace fleet::server {
+
 // --- TcpConnection ----------------------------------------------------------
 
 TcpConnection::TcpConnection(int fd, Address peer)
@@ -111,7 +113,9 @@ TcpServer::TcpServer(Address bind_addr)
 
 TcpServer::~TcpServer() {
     stop();
+    join();
 }
+
 
 void TcpServer::set_on_sock_create(std::function<void(TcpServer&)> cb) {
     std::lock_guard<std::mutex> lock(callbacks_mtx_);
@@ -333,3 +337,35 @@ void TcpServer::stop() {
         }
     }
 }
+
+TcpStatus TcpServer::start() {
+    if (running_.load()) {
+        return TcpStatus::Ok;
+    }
+
+    // Bind & listen synchronously first so errors return immediately
+    if (sock_fd() == -1) {
+        if (TcpStatus status = listen(); !status.is_ok()) {
+            return status;
+        }
+    }
+
+    if (accept_thread_.joinable() && accept_thread_.get_id() != std::this_thread::get_id()) {
+        accept_thread_.join();
+    }
+
+    accept_thread_ = std::jthread([this]() {
+        (void)run();
+    });
+
+    return TcpStatus::Ok;
+}
+
+void TcpServer::join() {
+    if (accept_thread_.joinable() && accept_thread_.get_id() != std::this_thread::get_id()) {
+        accept_thread_.join();
+    }
+}
+
+
+} // namespace fleet::server

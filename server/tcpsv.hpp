@@ -1,5 +1,4 @@
-#ifndef TCPSV_HPP
-#define TCPSV_HPP
+#pragma once
 
 #include <atomic>
 #include <cstddef>
@@ -12,6 +11,8 @@
 #include <thread>
 #include <unordered_map>
 #include <vector>
+
+namespace fleet::server {
 
 struct Address {
     std::string host = "0.0.0.0";
@@ -76,7 +77,6 @@ private:
     std::string read_buf_;
     std::mutex io_mtx_;
 };
-
 class TcpServer {
 public:
     explicit TcpServer(Address bind_addr);
@@ -90,6 +90,8 @@ public:
 
     TcpStatus listen();
     TcpStatus run();
+    TcpStatus start();
+    void join();
     void stop();
 
     Address address();
@@ -103,6 +105,7 @@ private:
     Address bind_addr_;
     int listen_fd_ = -1;
     std::atomic<bool> running_{false};
+    std::jthread accept_thread_;
 
     std::mutex callbacks_mtx_;
     std::function<void(TcpServer&)> on_sock_create_;
@@ -116,4 +119,4 @@ private:
     std::vector<std::jthread> workers_;
 };
 
-#endif // TCPSV_HPP
+} // namespace fleet::server

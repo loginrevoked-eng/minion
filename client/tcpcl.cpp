@@ -1,13 +1,17 @@
 #include "tcpcl.hpp"
 
 #include <array>
+#include <chrono>
 
 #ifdef _MSC_VER
 #pragma comment(lib, "ws2_32.lib")
 #endif
 
-TcpClient::TcpClient(Address server_addr)
-    : server_addr_(std::move(server_addr)) {
+namespace fleet::client {
+
+TcpClient::TcpClient(Address server_addr, uint64_t max_idle_ms)
+    : server_addr_(std::move(server_addr)),
+      _max_idle(max_idle_ms) {
     WSADATA wsa_data{};
     if (::WSAStartup(MAKEWORD(2, 2), &wsa_data) == 0) {
         wsa_initialized_ = true;
@@ -15,10 +19,88 @@ TcpClient::TcpClient(Address server_addr)
 }
 
 TcpClient::~TcpClient() {
+    stop_idle_watcher();
     disconnect();
     if (wsa_initialized_) {
         ::WSACleanup();
         wsa_initialized_ = false;
+    }
+}
+
+uint64_t TcpClient::now_ms() {
+    using namespace std::chrono;
+    return static_cast<uint64_t>(
+        duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count()
+    );
+}
+
+void TcpClient::touch_activity() {
+    last_activity_ms_.store(now_ms());
+}
+
+void TcpClient::set_max_idle(uint64_t max_idle_ms) {
+    _max_idle.store(max_idle_ms);
+    touch_activity();
+    idle_cv_.notify_all();
+}
+
+uint64_t TcpClient::max_idle() const {
+    return _max_idle.load();
+}
+
+void TcpClient::start_idle_watcher() {
+    {
+        std::lock_guard<std::mutex> lock(idle_mtx_);
+        if (!stop_idle_.load()) {
+            return;
+        }
+    }
+
+    if (idle_thread_.joinable() && idle_thread_.get_id() != std::this_thread::get_id()) {
+        idle_thread_.join();
+    }
+
+    std::lock_guard<std::mutex> lock(idle_mtx_);
+    stop_idle_.store(false);
+    idle_thread_ = std::thread([this]() {
+        while (!stop_idle_.load()) {
+            uint64_t limit = _max_idle.load();
+            uint64_t wait_ms = (limit > 0 && limit < 250) ? limit : 250;
+
+            std::unique_lock<std::mutex> lk(idle_mtx_);
+            idle_cv_.wait_for(lk, std::chrono::milliseconds(wait_ms), [this]() {
+                return stop_idle_.load();
+            });
+
+            if (stop_idle_.load()) {
+                break;
+            }
+
+            limit = _max_idle.load();
+            if (limit > 0 && is_connected()) {
+                uint64_t elapsed = now_ms() - last_activity_ms_.load();
+                if (elapsed >= limit) {
+                    lk.unlock();
+                    disconnect();
+                    break;
+                }
+            }
+        }
+    });
+}
+
+void TcpClient::stop_idle_watcher() {
+    {
+        std::lock_guard<std::mutex> lock(idle_mtx_);
+        if (stop_idle_.load()) {
+            return;
+        }
+        stop_idle_.store(true);
+    }
+    idle_cv_.notify_all();
+
+    if (idle_thread_.joinable() && idle_thread_.get_id() != std::this_thread::get_id()) {
+        idle_thread_.join();
     }
 }
 
@@ -50,6 +132,13 @@ SOCKET TcpClient::sock_fd() {
 bool TcpClient::is_connected() {
     std::lock_guard<std::mutex> lock(io_mtx_);
     return sock_fd_ != INVALID_SOCKET;
+}
+
+TcpStatus TcpClient::ensure_connected() {
+    if (is_connected()) {
+        return TcpStatus::Ok;
+    }
+    return connect();
 }
 
 TcpStatus TcpClient::connect() {
@@ -109,6 +198,11 @@ TcpStatus TcpClient::connect() {
 
     ::freeaddrinfo(res);
 
+    touch_activity();
+    if (_max_idle.load() > 0) {
+        start_idle_watcher();
+    }
+
     {
         std::lock_guard<std::mutex> lock(callbacks_mtx_);
         connect_cb = on_connect_;
@@ -137,6 +231,8 @@ void TcpClient::disconnect() {
     }
 
     if (did_close) {
+        stop_idle_watcher();
+
         std::function<void(TcpClient&, const Address&)> disconnect_cb;
         {
             std::lock_guard<std::mutex> lock(callbacks_mtx_);
@@ -170,6 +266,10 @@ TcpResult<std::size_t> TcpClient::send_all(std::string_view data) {
 }
 
 TcpResult<std::size_t> TcpClient::send_line(std::string_view text) {
+    if (TcpStatus st = ensure_connected(); !st.is_ok()) {
+        return std::unexpected(st);
+    }
+
     std::lock_guard<std::mutex> lock(io_mtx_);
     if (sock_fd_ == INVALID_SOCKET) {
         return std::unexpected(TcpStatus::ErrConnectionClosed);
@@ -181,10 +281,15 @@ TcpResult<std::size_t> TcpClient::send_line(std::string_view text) {
     auto nl_res = send_all("\n");
     if (!nl_res) return nl_res;
 
+    touch_activity();
     return *body_res + *nl_res;
 }
 
 TcpResult<std::string> TcpClient::read_line() {
+    if (TcpStatus st = ensure_connected(); !st.is_ok()) {
+        return std::unexpected(st);
+    }
+
     std::array<char, 4096> chunk{};
 
     while (true) {
@@ -202,6 +307,7 @@ TcpResult<std::string> TcpClient::read_line() {
                     line.pop_back();
                 }
                 read_buf_.erase(0, nl_pos + 1);
+                touch_activity();
                 return line;
             }
             current_fd = sock_fd_;
@@ -220,6 +326,9 @@ TcpResult<std::string> TcpClient::read_line() {
         if (sock_fd_ == INVALID_SOCKET) {
             return std::unexpected(TcpStatus::ErrConnectionClosed);
         }
+        touch_activity();
         read_buf_.append(chunk.data(), static_cast<std::size_t>(n));
     }
 }
+
+} // namespace fleet::client

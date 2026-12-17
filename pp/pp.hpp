@@ -1,5 +1,4 @@
-#ifndef PP_H
-#define PP_H
+#pragma once
 
 #include "gcont.hpp"
 
@@ -13,9 +12,11 @@
 #include <thread>
 #include <vector>
 
+namespace fleet::pp {
+
 enum 
 {
-    PP_MIN_INTERVAL_MS = 500
+    MIN_INTERVAL_MS = 500
 };
 
 enum MessageType 
@@ -24,7 +25,7 @@ enum MessageType
     MSG_PONG
 };
 
-typedef gcont_t (*stat_getter_t)(void);
+using stat_getter_t = gcont_t (*)(void);
 
 struct Stat 
 {
@@ -70,8 +71,7 @@ class PingPong
         std::string jwritebuf(const std::string& fmt = "") const;
 };
 
-
-typedef void (*ping_pong_tick_cb_t)(const PingPong* msg, uint64_t tick_interval_ms, void* ud);
+using ping_pong_tick_cb_t = void (*)(const PingPong* msg, uint64_t tick_interval_ms, void* ud);
 
 class PingPongWorker 
 {
@@ -96,4 +96,4 @@ class PingPongWorker
         void* _ud;
 };
 
-#endif /* PP_H */
+} // namespace fleet::pp
