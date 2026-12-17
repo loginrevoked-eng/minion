@@ -123,6 +123,11 @@ std::expected<fleet::proto::PollReply, AssignError> JobAssigner::assign(const fl
             continue;
         }
 
+        if (!it->nodefp.empty() && it->nodefp != poll.nodefp) {
+            ++it;
+            continue;
+        }
+
         if (props_match(it->task.props, poll.props)) {
             fleet::proto::PollReply reply;
             reply.task = it->task;

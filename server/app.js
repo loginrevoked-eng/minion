@@ -128,6 +128,11 @@ function renderAll() {
   document.getElementById("statActiveNodes").textContent = activeNodes;
   document.getElementById("statPlugins").textContent = plugins;
 
+  const dl = document.getElementById("nodefpList");
+  if (dl) {
+    dl.innerHTML = state.nodes.map(n => `<option value="${escapeHtml(n.nodefp)}"></option>`).join("");
+  }
+
   renderOverview();
   renderJobsTable();
   renderNodesTable();
@@ -136,6 +141,12 @@ function renderAll() {
 function renderPropsBadges(props) {
   if (!props || props.length === 0) return `<span class="badge">*</span>`;
   return props.map(p => `<span class="badge">${escapeHtml(p.key)}=${escapeHtml(p.value)}</span>`).join("");
+}
+
+function renderTargetNodeBadge(nodefp) {
+  return nodefp
+    ? `<span class="badge badge-ok">${escapeHtml(nodefp)}</span>`
+    : `<span class="badge">*</span>`;
 }
 
 function renderOverview() {
@@ -158,11 +169,12 @@ function renderOverview() {
 
   const oJobs = document.getElementById("overviewJobsBody");
   if (state.jobs.length === 0) {
-    oJobs.innerHTML = `<tr><td colspan="5" class="muted-cell">No active jobs in queue.</td></tr>`;
+    oJobs.innerHTML = `<tr><td colspan="6" class="muted-cell">No active jobs in queue.</td></tr>`;
   } else {
     oJobs.innerHTML = state.jobs.slice(0, 5).map(j => `
       <tr>
         <td>#${j.id}</td>
+        <td>${renderTargetNodeBadge(j.nodefp)}</td>
         <td>${escapeHtml(j.task.plugin)}</td>
         <td>${escapeHtml(j.task.entry)}</td>
         <td>${renderPropsBadges(j.task.props)}</td>
@@ -175,7 +187,7 @@ function renderOverview() {
 function renderJobsTable() {
   const tbody = document.getElementById("jobsTableBody");
   if (state.jobs.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" class="muted-cell">No matching jobs found.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" class="muted-cell">No matching jobs found.</td></tr>`;
     return;
   }
 
@@ -188,6 +200,7 @@ function renderJobsTable() {
     return `
       <tr>
         <td>#${j.id}</td>
+        <td>${renderTargetNodeBadge(j.nodefp)}</td>
         <td><strong>${escapeHtml(t.plugin)}</strong></td>
         <td>${escapeHtml(t.entry)}</td>
         <td>${escapeHtml(t.url || "-")}</td>
@@ -240,7 +253,6 @@ function renderNodesTable() {
     btn.addEventListener("click", () => removeNode(btn.dataset.removeNode));
   });
 }
-
 // Job Actions
 async function revokeJob(id) {
   try {
@@ -311,6 +323,7 @@ document.getElementById("allNodesBtn").addEventListener("click", () => {
   state.activeSecFilter = "";
   syncAll();
 });
+
 const argsContainer = document.getElementById("argsContainer");
 const propsContainer = document.getElementById("propsContainer");
 const jsonPreview = document.getElementById("jsonPreview");
@@ -354,6 +367,7 @@ function buildTaskPayload() {
     .filter(kv => kv.key !== "");
 
   return {
+    nodefp: document.getElementById("nodefp").value.trim(),
     plugin: document.getElementById("plugin").value.trim(),
     url: document.getElementById("url").value.trim(),
     entry: document.getElementById("entry").value.trim(),
@@ -368,6 +382,7 @@ function updatePreview() {
 
 function resetJobForm() {
   document.getElementById("editJobId").value = "";
+  document.getElementById("nodefp").value = "";
   document.getElementById("plugin").value = "";
   document.getElementById("url").value = "";
   document.getElementById("entry").value = "";
@@ -387,6 +402,7 @@ function startAmendJob(id) {
   if (!job) return;
 
   document.getElementById("editJobId").value = job.id;
+  document.getElementById("nodefp").value = job.nodefp || "";
   document.getElementById("plugin").value = job.task.plugin || "";
   document.getElementById("url").value = job.task.url || "";
   document.getElementById("entry").value = job.task.entry || "";
@@ -438,7 +454,7 @@ document.getElementById("jobForm").addEventListener("submit", async (e) => {
   }
 });
 
-["plugin", "url", "entry"].forEach(id => {
+["nodefp", "plugin", "url", "entry"].forEach(id => {
   document.getElementById(id).addEventListener("input", updatePreview);
 });
 document.getElementById("addArgBtn").addEventListener("click", () => addArgRow());

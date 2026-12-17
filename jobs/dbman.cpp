@@ -48,12 +48,14 @@ JobRow parse_job_row(sqlite3_stmt* stmt) {
     row.id = sqlite3_column_int64(stmt, 0);
     row.creation_date = static_cast<uint64_t>(sqlite3_column_int64(stmt, 1));
 
-    const auto* plugin_txt = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 2));
-    const auto* url_txt    = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 3));
-    const auto* entry_txt  = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 4));
-    const auto* args_txt   = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 5));
-    const auto* props_txt  = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 6));
+    const auto* nodefp_txt = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 2));
+    const auto* plugin_txt = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 3));
+    const auto* url_txt    = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 4));
+    const auto* entry_txt  = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 5));
+    const auto* args_txt   = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 6));
+    const auto* props_txt  = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 7));
 
+    row.nodefp      = nodefp_txt ? nodefp_txt : "";
     row.task.plugin = plugin_txt ? plugin_txt : "";
     row.task.url    = url_txt    ? url_txt    : "";
     row.task.entry  = entry_txt  ? entry_txt  : "";
@@ -143,6 +145,7 @@ std::expected<void, DbError> SQLite::init_schema() {
         "CREATE TABLE IF NOT EXISTS jobs ("
         "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
         "  creation_date INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),"
+        "  nodefp TEXT NOT NULL DEFAULT '',"
         "  plugin TEXT NOT NULL,"
         "  url TEXT NOT NULL,"
         "  entry TEXT NOT NULL,"
@@ -162,18 +165,24 @@ std::expected<void, DbError> SQLite::init_schema() {
         return std::unexpected(DbError::QueryFailed);
     }
 
+    char* alter_err = nullptr;
+    if (sqlite3_exec(db_, "ALTER TABLE jobs ADD COLUMN nodefp TEXT NOT NULL DEFAULT '';", nullptr, nullptr, &alter_err) != SQLITE_OK) {
+        if (alter_err) sqlite3_free(alter_err);
+    }
+
     return {};
 }
-
-std::expected<int64_t, DbError> SQLite::insert_job(const fleet::proto::Task& task, uint64_t creation_date) {
+std::expected<int64_t, DbError> SQLite::insert_job(const fleet::proto::Task& task,
+                                                   uint64_t creation_date,
+                                                   const std::string& nodefp) {
     std::lock_guard<std::mutex> lock(mtx_);
     if (!db_) {
         return std::unexpected(DbError::NotOpen);
     }
 
     const char* sql = creation_date > 0
-        ? "INSERT INTO jobs (creation_date, plugin, url, entry, args_json, props_json) VALUES (?, ?, ?, ?, ?, ?);"
-        : "INSERT INTO jobs (plugin, url, entry, args_json, props_json) VALUES (?, ?, ?, ?, ?);";
+        ? "INSERT INTO jobs (creation_date, nodefp, plugin, url, entry, args_json, props_json) VALUES (?, ?, ?, ?, ?, ?, ?);"
+        : "INSERT INTO jobs (nodefp, plugin, url, entry, args_json, props_json) VALUES (?, ?, ?, ?, ?, ?);";
 
     sqlite3_stmt* stmt = nullptr;
     if (sqlite3_prepare_v2(db_, sql, -1, &stmt, nullptr) != SQLITE_OK) {
@@ -187,6 +196,7 @@ std::expected<int64_t, DbError> SQLite::insert_job(const fleet::proto::Task& tas
     if (creation_date > 0) {
         sqlite3_bind_int64(stmt, idx++, static_cast<sqlite3_int64>(creation_date));
     }
+    sqlite3_bind_text(stmt, idx++, nodefp.c_str(), -1, SQLITE_TRANSIENT);
     sqlite3_bind_text(stmt, idx++, task.plugin.c_str(), -1, SQLITE_TRANSIENT);
     sqlite3_bind_text(stmt, idx++, task.url.c_str(), -1, SQLITE_TRANSIENT);
     sqlite3_bind_text(stmt, idx++, task.entry.c_str(), -1, SQLITE_TRANSIENT);
@@ -211,7 +221,7 @@ std::expected<std::optional<JobRow>, DbError> SQLite::get_job(int64_t id) {
     }
 
     const char* sql =
-        "SELECT id, creation_date, plugin, url, entry, args_json, props_json "
+        "SELECT id, creation_date, nodefp, plugin, url, entry, args_json, props_json "
         "FROM jobs WHERE id = ? LIMIT 1;";
 
     sqlite3_stmt* stmt = nullptr;
@@ -237,7 +247,7 @@ std::expected<std::vector<JobRow>, DbError> SQLite::fetch_jobs() {
     }
 
     const char* sql =
-        "SELECT id, creation_date, plugin, url, entry, args_json, props_json "
+        "SELECT id, creation_date, nodefp, plugin, url, entry, args_json, props_json "
         "FROM jobs ORDER BY id ASC;";
 
     sqlite3_stmt* stmt = nullptr;
@@ -254,14 +264,16 @@ std::expected<std::vector<JobRow>, DbError> SQLite::fetch_jobs() {
     return rows;
 }
 
-std::expected<bool, DbError> SQLite::update_job(int64_t id, const fleet::proto::Task& task) {
+std::expected<bool, DbError> SQLite::update_job(int64_t id,
+                                                const fleet::proto::Task& task,
+                                                const std::string& nodefp) {
     std::lock_guard<std::mutex> lock(mtx_);
     if (!db_) {
         return std::unexpected(DbError::NotOpen);
     }
 
     const char* sql =
-        "UPDATE jobs SET plugin = ?, url = ?, entry = ?, args_json = ?, props_json = ? "
+        "UPDATE jobs SET nodefp = ?, plugin = ?, url = ?, entry = ?, args_json = ?, props_json = ? "
         "WHERE id = ?;";
 
     sqlite3_stmt* stmt = nullptr;
@@ -272,12 +284,13 @@ std::expected<bool, DbError> SQLite::update_job(int64_t id, const fleet::proto::
     std::string args_str = serialize_args(task.args);
     std::string props_str = serialize_props(task.props);
 
-    sqlite3_bind_text(stmt, 1, task.plugin.c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_text(stmt, 2, task.url.c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_text(stmt, 3, task.entry.c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_text(stmt, 4, args_str.c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_text(stmt, 5, props_str.c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int64(stmt, 6, static_cast<sqlite3_int64>(id));
+    sqlite3_bind_text(stmt, 1, nodefp.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 2, task.plugin.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 3, task.url.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 4, task.entry.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 5, args_str.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 6, props_str.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(stmt, 7, static_cast<sqlite3_int64>(id));
 
     int rc = sqlite3_step(stmt);
     int changed = sqlite3_changes(db_);
@@ -327,6 +340,30 @@ std::expected<int, DbError> SQLite::delete_jobs_by_plugin(const std::string& plu
     }
 
     sqlite3_bind_text(stmt, 1, plugin.c_str(), -1, SQLITE_TRANSIENT);
+    int rc = sqlite3_step(stmt);
+    int deleted = sqlite3_changes(db_);
+    sqlite3_finalize(stmt);
+
+    if (rc != SQLITE_DONE) {
+        return std::unexpected(DbError::QueryFailed);
+    }
+
+    return deleted;
+}
+
+std::expected<int, DbError> SQLite::delete_jobs_by_nodefp(const std::string& nodefp) {
+    std::lock_guard<std::mutex> lock(mtx_);
+    if (!db_) {
+        return std::unexpected(DbError::NotOpen);
+    }
+
+    const char* sql = "DELETE FROM jobs WHERE nodefp = ?;";
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db_, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        return std::unexpected(DbError::QueryFailed);
+    }
+
+    sqlite3_bind_text(stmt, 1, nodefp.c_str(), -1, SQLITE_TRANSIENT);
     int rc = sqlite3_step(stmt);
     int deleted = sqlite3_changes(db_);
     sqlite3_finalize(stmt);
@@ -397,7 +434,6 @@ std::expected<int64_t, DbError> SQLite::count_jobs() {
     sqlite3_finalize(stmt);
     return total;
 }
-
 std::expected<void, DbError> SQLite::upsert_node(const NodeRow& node) {
     std::lock_guard<std::mutex> lock(mtx_);
     if (!db_) {

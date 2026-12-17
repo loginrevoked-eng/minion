@@ -22,6 +22,7 @@ enum class DbError {
 struct JobRow {
     int64_t id = 0;
     uint64_t creation_date = 0;
+    std::string nodefp;
     fleet::proto::Task task;
 };
 
@@ -49,12 +50,17 @@ public:
     std::expected<void, DbError> init_schema();
 
     // --- Jobs API ---
-    std::expected<int64_t, DbError> insert_job(const fleet::proto::Task& task, uint64_t creation_date = 0);
+    std::expected<int64_t, DbError> insert_job(const fleet::proto::Task& task,
+                                               uint64_t creation_date = 0,
+                                               const std::string& nodefp = "");
     std::expected<std::optional<JobRow>, DbError> get_job(int64_t id);
     std::expected<std::vector<JobRow>, DbError> fetch_jobs();
-    std::expected<bool, DbError> update_job(int64_t id, const fleet::proto::Task& task);
+    std::expected<bool, DbError> update_job(int64_t id,
+                                            const fleet::proto::Task& task,
+                                            const std::string& nodefp = "");
     std::expected<bool, DbError> delete_job(int64_t id);
     std::expected<int, DbError> delete_jobs_by_plugin(const std::string& plugin);
+    std::expected<int, DbError> delete_jobs_by_nodefp(const std::string& nodefp);
     std::expected<int, DbError> delete_expired_jobs(uint64_t cutoff_epoch_sec);
     std::expected<int, DbError> clear_jobs();
     std::expected<int64_t, DbError> count_jobs();

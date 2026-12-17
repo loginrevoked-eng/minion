@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Fleet Control — JobLord &amp; Registry</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
 
@@ -102,6 +102,7 @@
               <thead>
                 <tr>
                   <th>ID</th>
+                  <th>Target Node</th>
                   <th>Plugin</th>
                   <th>Entry</th>
                   <th>Target Props</th>
@@ -109,7 +110,7 @@
                 </tr>
               </thead>
               <tbody id="overviewJobsBody">
-                <tr><td colspan="5" class="muted-cell">Loading...</td></tr>
+                <tr><td colspan="6" class="muted-cell">Loading...</td></tr>
               </tbody>
             </table>
           </div>
@@ -135,6 +136,7 @@
               <thead>
                 <tr>
                   <th>ID</th>
+                  <th>Target Node</th>
                   <th>Plugin</th>
                   <th>Entry</th>
                   <th>URL</th>
@@ -145,7 +147,7 @@
                 </tr>
               </thead>
               <tbody id="jobsTableBody">
-                <tr><td colspan="8" class="muted-cell">No jobs in database.</td></tr>
+                <tr><td colspan="9" class="muted-cell">No jobs in database.</td></tr>
               </tbody>
             </table>
           </div>
@@ -163,6 +165,12 @@
 
             <form id="jobForm">
               <input type="hidden" id="editJobId" value="" />
+
+              <div class="field">
+                <label for="nodefp">Target Node Fingerprint <small>(optional — blank = all nodes)</small></label>
+                <input type="text" id="nodefp" list="nodefpList" placeholder="e.g. node-01" />
+                <datalist id="nodefpList"></datalist>
+              </div>
 
               <div class="field">
                 <label for="plugin">Plugin <small>(required)</small></label>
