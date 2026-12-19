@@ -1,0 +1,7 @@
+.nav-group{margin:0 0 18px}
+.nav-section-label{margin-top:4px}
+.record-count{padding:6px 9px;border:1px solid #e8edf3;border-radius:6px;color:#728095;font-size:10px;font-weight:600}
+.extension-url{max-width:420px;overflow:hidden;text-overflow:ellipsis}
+.table-controls{flex-wrap:wrap}
+@media(max-width:850px){.nav-group{margin-bottom:8px}.nav-group .workspace-label{display:none}}
+@media(max-width:620px){.table-controls{align-items:stretch}.table-controls select{flex:1;min-width:0}.extension-url{max-width:180px}}
